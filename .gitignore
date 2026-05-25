@@ -1,4 +1,4 @@
 node_modules/
-data/users.json
+src/data/users.json
 .env
 *.log
