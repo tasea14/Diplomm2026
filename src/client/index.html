@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Docker Manager</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5/css/xterm.css" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #1a1a2e; color: #eee; min-height: 100vh; }
+    header { background: #16213e; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f3460; }
+    header h1 { color: #00d9ff; font-size: 1.5rem; }
+    .header-right { display: flex; align-items: center; gap: 1rem; }
+    .user-info { color: #aaa; font-size: 0.9rem; }
+    .btn-logout { background: #e94560; color: white; border: none; padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer; }
+    .status { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+    .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #e94560; }
+    .status-dot.connected { background: #00ff88; }
+    nav { background: #16213e; padding: 0 2rem; display: flex; gap: 4px; }
+    nav button { background: transparent; border: none; color: #888; padding: 1rem 1.5rem; cursor: pointer; font-size: 1rem; transition: all 0.3s; border-bottom: 3px solid transparent; }
+    nav button:hover { color: #eee; }
+    nav button.active { color: #00d9ff; border-bottom-color: #00d9ff; }
+    main { padding: 2rem; max-width: 1200px; margin: 0 auto; }
+    .page { display: none; overflow-x: hidden; }
+    .page.active { display: block; overflow-x: hidden; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 8px; }
+    .page-header h2 { color: #00d9ff; }
+    .btn { padding: 0.6rem 1.2rem; border: none; border-radius: 6px; cursor: pointer; font-size: 0.9rem; transition: all 0.3s; }
+    .btn-primary { background: #00d9ff; color: #1a1a2e; }
+    .btn-primary:hover { background: #00b8d9; }
+    .btn-danger { background: #e94560; color: white; }
+    .btn-danger:hover { background: #d63651; }
+    .btn-success { background: #00ff88; color: #1a1a2e; }
+    .btn-success:hover { background: #00e67a; }
+    .btn-warning { background: #ffc107; color: #1a1a2e; }
+    .btn-warning:hover { background: #e6ae00; }
+    .btn-small { padding: 0.35rem 0.6rem; font-size: 0.75rem; }
+    .btn-outline { background: transparent; border: 1px solid #0f3460; color: #00d9ff; }
+    .btn-outline:hover { background: #0f3460; }
+    table { width: 100%; border-collapse: collapse; background: #16213e; border-radius: 8px; overflow: hidden; }
+    th, td { padding: 0.5rem 0.3rem; text-align: left; border-bottom: 1px solid #0f3460; }
+    td:nth-child(2) { word-break: break-word; max-width: 0; }
+    #containers-content th:nth-child(3), #containers-content td:nth-child(3) { text-align: center; }
+    #containers-content th:nth-child(4), #containers-content td:nth-child(4) { text-align: right; }
+    #containers-content th:nth-child(5), #containers-content td:nth-child(5) { text-align: right; }
+    #containers-content .actions { justify-content: flex-end; }
+    th { background: #0f3460; color: #00d9ff; font-weight: 600; white-space: nowrap; }
+    tr:hover { background: #1a2744; }
+    .actions { display: flex; gap: 3px; flex-wrap: nowrap; }
+    .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 600; }
+    .badge-running { background: #00ff88; color: #1a1a2e; }
+    .badge-stopped, .badge-exited { background: #e94560; color: white; }
+    .badge-paused { background: #ffc107; color: #1a1a2e; }
+    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); justify-content: center; align-items: center; z-index: 1000; }
+    .modal.active { display: flex; }
+    .modal-content { background: #16213e; padding: 2rem; border-radius: 12px; width: 500px; max-width: 95%; max-height: 90vh; overflow-y: auto; }
+    .modal-content.wide { width: 700px; }
+    .modal-content h3 { color: #00d9ff; margin-bottom: 1.5rem; }
+    .form-group { margin-bottom: 1rem; }
+    .form-group label { display: block; margin-bottom: 0.5rem; color: #aaa; }
+    .form-group input, .form-group textarea, .form-group select { width: 100%; padding: 0.8rem; border: 1px solid #0f3460; border-radius: 6px; background: #1a1a2e; color: #eee; font-size: 1rem; font-family: inherit; }
+    .form-group input:focus, .form-group textarea:focus, .form-group select:focus { outline: none; border-color: #00d9ff; }
+    .form-group textarea { resize: vertical; min-height: 60px; font-family: monospace; }
+    .form-group select option { background: #16213e; color: #eee; }
+    .form-row { display: flex; gap: 8px; }
+    .form-row > * { flex: 1; }
+    .modal-actions { display: flex; gap: 1rem; justify-content: flex-end; margin-top: 1.5rem; }
+    .empty-state, .loading { text-align: center; padding: 3rem; color: #888; }
+    .error-msg { background: #e94560; color: white; padding: 1rem; border-radius: 6px; margin-bottom: 1rem; }
+    .toast { position: fixed; bottom: 20px; right: 20px; padding: 1rem 1.5rem; border-radius: 8px; color: white; z-index: 2000; animation: slideIn 0.3s ease; }
+    .toast.success { background: #00ff88; color: #1a1a2e; }
+    .toast.error { background: #e94560; }
+    .toast.info { background: #0f3460; color: #00d9ff; }
+    @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    .auth-container { display: flex; justify-content: center; align-items: center; min-height: 80vh; }
+    .auth-box { background: #16213e; padding: 2rem; border-radius: 12px; width: 350px; text-align: center; }
+    .auth-box h2 { color: #00d9ff; margin-bottom: 1.5rem; }
+    .auth-tabs { display: flex; margin-bottom: 1.5rem; border-bottom: 1px solid #0f3460; }
+    .auth-tab { flex: 1; padding: 0.8rem; background: transparent; border: none; color: #888; cursor: pointer; }
+    .auth-tab.active { color: #00d9ff; border-bottom: 2px solid #00d9ff; }
+    .auth-form { display: none; }
+    .auth-form.active { display: block; }
+    .auth-error { color: #e94560; margin-top: 1rem; font-size: 0.9rem; }
+    .hidden { display: none !important; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .card { background: #16213e; padding: 1.5rem; border-radius: 10px; text-align: center; border: 1px solid #0f3460; }
+    .card .num { font-size: 2.5rem; font-weight: 700; color: #00d9ff; }
+    .card .label { color: #888; font-size: 0.9rem; margin-top: 0.3rem; }
+    .card .sub { color: #666; font-size: 0.8rem; margin-top: 0.2rem; }
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+    .stat-item { background: #1a1a2e; padding: 0.8rem; border-radius: 6px; }
+    .stat-item .val { font-size: 1.2rem; font-weight: 600; color: #00d9ff; }
+    .stat-item .lbl { color: #888; font-size: 0.8rem; }
+    .progress-bar { height: 6px; background: #0f3460; border-radius: 3px; margin-top: 4px; overflow: hidden; }
+    .progress-bar .fill { height: 100%; background: #00d9ff; border-radius: 3px; transition: width 0.3s; }
+    .progress-bar .fill.danger { background: #e94560; }
+    pre.logs { background: #1a1a2e; padding: 1rem; border-radius: 8px; overflow-x: auto; font-size: 0.8rem; max-height: 400px; overflow-y: auto; white-space: pre-wrap; word-break: break-all; }
+    #terminal-container { width: 100%; height: 400px; }
+    .port-cell { font-size: 0.8rem; color: #aaa; }
+    .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #0f3460; border-top-color: #00d9ff; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 8px; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .pull-status { color: #ffc107; font-size: 0.85rem; margin-top: 0.5rem; }
+    .loading-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; justify-content: center; align-items: center; flex-direction: column; }
+    .loading-overlay.active { display: flex; }
+    .loading-spinner { width: 50px; height: 50px; border: 4px solid #0f3460; border-top-color: #00d9ff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    .loading-text { color: #00d9ff; margin-top: 1rem; font-size: 1rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🐳 Docker Manager</h1>
+    <div class="header-right">
+      <div class="status">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Проверка...</span>
+      </div>
+      <div class="user-info hidden" id="userInfo"></div>
+      <button class="btn-logout hidden" id="logoutBtn" onclick="logout()">Выход</button>
+    </div>
+  </header>
+
+  <nav id="mainNav" class="hidden">
+    <button class="active" data-page="dashboard">Дашборд</button>
+    <button data-page="containers">Контейнеры</button>
+    <button data-page="images">Образы</button>
+    <button data-page="volumes">Тома</button>
+    <button data-page="networks">Сети</button>
+  </nav>
+
+  <main>
+    <!-- Auth -->
+    <div class="page active" id="auth-page">
+      <div class="auth-container">
+        <div class="auth-box">
+          <h2>Docker Manager</h2>
+          <div class="auth-tabs">
+            <button class="auth-tab active" onclick="showAuthTab('login')">Вход</button>
+            <button class="auth-tab" onclick="showAuthTab('register')">Регистрация</button>
+          </div>
+          <form class="auth-form active" id="loginForm" onsubmit="handleLogin(event)">
+            <div class="form-group"><input type="text" id="loginUsername" placeholder="Имя пользователя" required></div>
+            <div class="form-group"><input type="password" id="loginPassword" placeholder="Пароль" required></div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Войти</button>
+            <div class="auth-error" id="loginError"></div>
+          </form>
+          <form class="auth-form" id="registerForm" onsubmit="handleRegister(event)">
+            <div class="form-group"><input type="text" id="regUsername" placeholder="Имя пользователя" required></div>
+            <div class="form-group"><input type="password" id="regPassword" placeholder="Пароль (мин. 4 символа)" required minlength="4"></div>
+            <div class="form-group"><input type="password" id="regPassword2" placeholder="Повторите пароль" required></div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Зарегистрироваться</button>
+            <div class="auth-error" id="regError"></div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div class="page" id="dashboard-page">
+      <div class="page-header"><h2>Дашборд</h2></div>
+      <div id="dashboard-content"><div class="loading">Загрузка...</div></div>
+    </div>
+
+    <!-- Containers -->
+    <div class="page" id="containers-page">
+      <div class="page-header">
+        <h2>Контейнеры</h2>
+        <div class="actions">
+          <button class="btn btn-primary" onclick="openCreateContainerModal()">+ Создать</button>
+          <button class="btn btn-outline" onclick="loadContainers()">Обновить</button>
+          <button class="btn btn-outline" onclick="pruneContainers()">Очистить</button>
+        </div>
+      </div>
+      <div id="containers-content"><div class="loading">Загрузка...</div></div>
+    </div>
+
+    <!-- Images -->
+    <div class="page" id="images-page">
+      <div class="page-header">
+        <h2>Образы</h2>
+        <div class="actions">
+          <button class="btn btn-primary" onclick="openCreateImageModal()">+ Скачать</button>
+          <button class="btn btn-success" onclick="openBuildImageModal()">+ Собрать</button>
+          <button class="btn btn-outline" onclick="pruneImages()">Очистить</button>
+        </div>
+      </div>
+      <div id="images-content"><div class="loading">Загрузка...</div></div>
+    </div>
+
+    <!-- Volumes -->
+    <div class="page" id="volumes-page">
+      <div class="page-header">
+        <h2>Тома</h2>
+        <div class="actions">
+          <button class="btn btn-primary" onclick="openCreateVolumeModal()">+ Создать</button>
+          <button class="btn btn-outline" onclick="pruneVolumes()">Очистить</button>
+        </div>
+      </div>
+      <div id="volumes-content"><div class="loading">Загрузка...</div></div>
+    </div>
+
+    <!-- Networks -->
+    <div class="page" id="networks-page">
+      <div class="page-header">
+        <h2>Сети</h2>
+        <div class="actions">
+          <button class="btn btn-primary" onclick="openCreateNetworkModal()">+ Создать</button>
+          <button class="btn btn-outline" onclick="pruneNetworks()">Очистить</button>
+        </div>
+      </div>
+      <div id="networks-content"><div class="loading">Загрузка...</div></div>
+    </div>
+  </main>
+
+  <!-- Modals -->
+  <div class="modal" id="createContainerModal">
+    <div class="modal-content wide">
+      <h3>Создать контейнер</h3>
+      <form onsubmit="createContainer(event)">
+        <div class="form-group"><label>Имя образа *</label><input type="text" id="containerImage" required placeholder="nginx:latest"></div>
+        <div class="form-group"><label>Имя контейнера</label><input type="text" id="containerName" placeholder="my-container"></div>
+        <div class="form-group"><label>Порт (хост:контейнер)</label><input type="text" id="containerPorts" placeholder="8080:80"></div>
+        <div class="form-group"><label>Том (имя_тома:путь)</label><input type="text" id="containerVolume" placeholder="my-volume:/data"></div>
+        <div class="form-group"><label>Сеть</label><select id="containerNetwork"></select></div>
+        <div class="modal-actions">
+          <button type="button" class="btn" onclick="closeModal('createContainerModal')">Отмена</button>
+          <button type="submit" class="btn btn-primary">Создать</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="createImageModal">
+    <div class="modal-content">
+      <h3>Скачать образ</h3>
+      <form onsubmit="createImage(event)">
+        <div class="form-group"><input type="text" id="imageName" required placeholder="nginx:latest"></div>
+        <div id="pullStatus" class="pull-status hidden"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn" onclick="closeModal('createImageModal')">Отмена</button>
+          <button type="submit" class="btn btn-primary">Скачать</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="buildImageModal">
+    <div class="modal-content wide">
+      <h3>Собрать образ из Dockerfile</h3>
+      <form onsubmit="buildImage(event)">
+        <div class="form-group"><label>Тег образа</label><input type="text" id="buildImageTag" required placeholder="my-image:latest"></div>
+        <div class="form-group"><label>Dockerfile</label><textarea id="buildImageDockerfile" rows="12" required placeholder="FROM node:18-alpine"></textarea></div>
+        <div class="modal-actions">
+          <button type="button" class="btn" onclick="closeModal('buildImageModal')">Отмена</button>
+          <button type="submit" class="btn btn-success">Собрать</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="createVolumeModal">
+    <div class="modal-content">
+      <h3>Создать том</h3>
+      <form onsubmit="createVolume(event)">
+        <div class="form-group"><input type="text" id="volumeName" required placeholder="my-volume"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn" onclick="closeModal('createVolumeModal')">Отмена</button>
+          <button type="submit" class="btn btn-primary">Создать</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="createNetworkModal">
+    <div class="modal-content">
+      <h3>Создать сеть</h3>
+      <form onsubmit="createNetwork(event)">
+        <div class="form-group"><input type="text" id="networkName" required placeholder="my-network"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn" onclick="closeModal('createNetworkModal')">Отмена</button>
+          <button type="submit" class="btn btn-primary">Создать</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="logsModal">
+    <div class="modal-content wide">
+      <h3>Логи контейнера</h3>
+      <div style="margin-bottom:0.5rem;display:flex;gap:8px;">
+        <button class="btn btn-small btn-primary" id="streamBtn" onclick="toggleStream()">Стримить</button>
+        <button class="btn btn-small btn-outline" onclick="document.getElementById('logsContent').textContent=''">Очистить</button>
+      </div>
+      <pre class="logs" id="logsContent"></pre>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeModal('logsModal'); stopStream()">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="infoModal">
+    <div class="modal-content wide">
+      <h3>Информация о контейнере</h3>
+      <div id="infoContent"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeModal('infoModal')">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="statsModal">
+    <div class="modal-content">
+      <h3>Статистика контейнера</h3>
+      <div id="statsContent"><div class="loading">Загрузка...</div></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" id="refreshStatsBtn" onclick="loadStats(currentStatsId)">Обновить</button>
+        <button type="button" class="btn" onclick="closeModal('statsModal')">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="terminalModal">
+    <div class="modal-content wide">
+      <h3>Терминал контейнера</h3>
+      <div id="terminal-container"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeModal('terminalModal'); closeTerminal()">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" style="display: none;"></div>
+
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="loading-spinner"></div>
+    <div class="loading-text" id="loadingText">Загрузка...</div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/xterm@5/lib/xterm.js"></script>
+  <script>
+    let token = localStorage.getItem('token');
+    let currentUser = localStorage.getItem('user');
+    let streamController = null;
+    let currentStreamId = null;
+    let currentStatsId = null;
+    let term = null;
+    let termWs = null;
+    let loadingCounter = 0;
+
+    function showLoading(text = 'Загрузка...') {
+      loadingCounter++;
+      const el = document.getElementById('loadingOverlay');
+      document.getElementById('loadingText').textContent = text;
+      el.classList.add('active');
+    }
+
+    function hideLoading() {
+      loadingCounter--;
+      if (loadingCounter <= 0) {
+        loadingCounter = 0;
+        document.getElementById('loadingOverlay').classList.remove('active');
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const t = document.getElementById('toast');
+      t.textContent = message;
+      t.className = `toast ${type}`;
+      t.style.display = 'block';
+      setTimeout(() => t.style.display = 'none', 3000);
+    }
+
+    function showAuthTab(tab) {
+      document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.auth-form').forEach(f => f.classList.remove('active'));
+      if (tab === 'login') {
+        document.querySelectorAll('.auth-tab')[0].classList.add('active');
+        document.getElementById('loginForm').classList.add('active');
+      } else {
+        document.querySelectorAll('.auth-tab')[1].classList.add('active');
+        document.getElementById('registerForm').classList.add('active');
+      }
+    }
+
+    async function apiCall(endpoint, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...options.headers };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      try {
+        const response = await fetch(endpoint, { ...options, headers, signal: controller.signal });
+        clearTimeout(timeout);
+        const data = await response.json();
+        if (!response.ok) {
+          if (response.status === 401 && !endpoint.startsWith('/api/auth')) { logout(); throw new Error('Сессия истекла'); }
+          throw new Error(data.error || `HTTP ${response.status}`);
+        }
+        return data;
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const username = document.getElementById('loginUsername').value;
+      const password = document.getElementById('loginPassword').value;
+      document.getElementById('loginError').textContent = '';
+      try {
+        const result = await apiCall('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+        token = result.token;
+        currentUser = result.user.username;
+        localStorage.setItem('token', token);
+        localStorage.setItem('user', currentUser);
+        showApp();
+      } catch (err) { document.getElementById('loginError').textContent = err.message; }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      const u = document.getElementById('regUsername').value;
+      const p1 = document.getElementById('regPassword').value;
+      const p2 = document.getElementById('regPassword2').value;
+      document.getElementById('regError').textContent = '';
+      if (p1 !== p2) { document.getElementById('regError').textContent = 'Пароли не совпадают'; return; }
+      try {
+        await apiCall('/api/auth/register', { method: 'POST', body: JSON.stringify({ username: u, password: p1 }) });
+        showToast('Регистрация успешна! Войдите.');
+        showAuthTab('login');
+        document.getElementById('loginUsername').value = u;
+      } catch (err) { document.getElementById('regError').textContent = err.message; }
+    }
+
+    function logout() {
+      if (token) apiCall('/api/auth/logout', { method: 'POST' }).catch(() => {});
+      token = null; currentUser = null;
+      localStorage.removeItem('token'); localStorage.removeItem('user');
+      showAuth();
+    }
+
+    function showApp() {
+      document.getElementById('auth-page').classList.remove('active');
+      document.getElementById('auth-page').classList.add('hidden');
+      document.getElementById('mainNav').classList.remove('hidden');
+      document.getElementById('userInfo').textContent = currentUser;
+      document.getElementById('userInfo').classList.remove('hidden');
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      document.getElementById('dashboard-page').classList.add('active');
+      checkHealth();
+      loadDashboard();
+    }
+
+    function showAuth() {
+      document.getElementById('auth-page').classList.remove('hidden');
+      document.getElementById('auth-page').classList.add('active');
+      document.getElementById('mainNav').classList.add('hidden');
+      document.getElementById('userInfo').classList.add('hidden');
+      document.getElementById('logoutBtn').classList.add('hidden');
+      document.querySelectorAll('.page:not(#auth-page)').forEach(p => p.classList.remove('active'));
+    }
+
+    async function checkHealth() {
+      try {
+        await apiCall('/api/health');
+        document.getElementById('statusDot').classList.add('connected');
+        document.getElementById('statusText').textContent = 'Docker подключён';
+      } catch (err) {
+        document.getElementById('statusText').textContent = 'Docker недоступен';
+      }
+    }
+
+    // Navigation
+    document.querySelectorAll('#mainNav button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#mainNav button').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.page:not(#auth-page)').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        const page = btn.dataset.page;
+        document.getElementById(`${page}-page`).classList.add('active');
+        if (page === 'dashboard') loadDashboard();
+        else if (page === 'containers') loadContainers();
+        else if (page === 'images') loadImages();
+        else if (page === 'volumes') loadVolumes();
+        else if (page === 'networks') loadNetworks();
+      });
+    });
+
+    function openModal(id) { document.getElementById(id).classList.add('active'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+    function openCreateContainerModal() {
+      openModal('createContainerModal');
+      loadNetworkOptions();
+    }
+
+    function loadNetworkOptions() {
+      const select = document.getElementById('containerNetwork');
+      select.innerHTML = '';
+      apiCall('/api/networks').then(networks => {
+        if (networks && networks.length) {
+          const empty = document.createElement('option'); empty.value = ''; empty.textContent = '— без сети —';
+          select.appendChild(empty);
+          networks.filter(n => n.Name !== 'bridge' && n.Name !== 'host' && n.Name !== 'none').forEach(n => {
+            const opt = document.createElement('option'); opt.value = n.Name; opt.textContent = n.Name;
+            select.appendChild(opt);
+          });
+        }
+      }).catch(() => {});
+    }
+
+    function openCreateImageModal() { openModal('createImageModal'); document.getElementById('pullStatus').classList.add('hidden'); }
+    function openCreateVolumeModal() { openModal('createVolumeModal'); }
+    function openCreateNetworkModal() { openModal('createNetworkModal'); }
+    function openBuildImageModal() { openModal('buildImageModal'); }
+
+    function formatSize(bytes) {
+      if (!bytes) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    function formatDate(ts) { return new Date(ts * 1000).toLocaleDateString('ru'); }
+    function formatDateISO(iso) { return new Date(iso).toLocaleString('ru'); }
+
+    // === DASHBOARD ===
+    async function loadDashboard() {
+      const el = document.getElementById('dashboard-content');
+      try {
+        const d = await apiCall('/api/dashboard');
+        el.innerHTML = `
+          <div class="cards">
+            <div class="card">
+              <div class="num">${d.running}/${d.containers}</div>
+              <div class="label">Контейнеры (запущено/всего)</div>
+              <div class="sub">Остановлено: ${d.stopped}</div>
+            </div>
+            <div class="card"><div class="num">${d.images}</div><div class="label">Образы</div></div>
+            <div class="card"><div class="num">${d.volumes}</div><div class="label">Тома</div></div>
+            <div class="card"><div class="num">${d.networks}</div><div class="label">Сети</div></div>
+          </div>`;
+        if (d.diskUsage) {
+          const du = d.diskUsage;
+          el.innerHTML += `<div class="page-header"><h2>Использование диска</h2></div>
+          <table><thead><tr><th>Тип</th><th>Размер</th><th>Количество</th></tr></thead><tbody>
+            ${(du.LayersSize || du.ImagesSize || du.ContainersSize || du.VolumesSize) ? `
+            <tr><td>Образы</td><td>${formatSize(du.LayersSize || 0)}</td><td>${du.Images?.length || 0}</td></tr>
+            <tr><td>Контейнеры</td><td>${formatSize(du.ContainersSize || 0)}</td><td>${du.Containers?.length || 0}</td></tr>
+            <tr><td>Тома</td><td>${formatSize(du.VolumesSize || 0)}</td><td>${du.Volumes?.length || 0}</td></tr>` : '<tr><td colspan="3">Нет данных</td></tr>'}
+          </tbody></table>`;
+        }
+      } catch (err) { el.innerHTML = '<div class="error-msg">Ошибка загрузки дашборда</div>'; }
+    }
+
+    // === CONTAINERS ===
+    async function loadContainers() {
+      const el = document.getElementById('containers-content');
+      try {
+        const containers = await apiCall('/api/containers');
+        if (containers.length === 0) { el.innerHTML = '<div class="empty-state">Нет контейнеров</div>'; return; }
+        el.innerHTML = `<table><thead><tr><th>Имя</th><th>Образ</th><th>Статус</th><th>Порты</th><th>Действия</th></tr></thead><tbody>${
+          containers.map(c => {
+            const id = c.Id;
+            const name = c.Names[0]?.replace('/', '') || id.substring(0, 12);
+            const state = c.State;
+            const portsHtml = c.PortsStr || '—';
+            return `<tr>
+              <td>${name}</td>
+              <td>${c.Image}</td>
+              <td><span class="badge badge-${state}">${state}</span> <small style="color:#888">${c.Status || ''}</small></td>
+              <td style="font-size:0.85rem">${portsHtml}</td>
+              <td class="actions">
+                ${state === 'running' ? `<button class="btn btn-warning btn-small" onclick="stopContainer('${id}')">Стоп</button><button class="btn btn-outline btn-small" onclick="restartContainer('${id}')">Рестарт</button>` : `<button class="btn btn-success btn-small" onclick="startContainer('${id}')">Старт</button>`}
+                <button class="btn btn-primary btn-small" onclick="viewContainerInfo('${id}')">Инфо</button>
+                <button class="btn btn-outline btn-small" onclick="viewContainerLogs('${id}')">Логи</button>
+                <button class="btn btn-small" style="background:#666;color:#fff" onclick="viewContainerStats('${id}')">Статистика</button>
+                <button class="btn btn-success btn-small" onclick="openTerminal('${id}')">Терминал</button>
+                <button class="btn btn-danger btn-small" onclick="deleteContainer('${id}')">Удалить</button>
+              </td></tr>`;
+          }).join('')
+        }</tbody></table>`;
+      } catch (err) { el.innerHTML = '<div class="error-msg">Ошибка загрузки контейнеров</div>'; }
+    }
+
+    async function withLoading(fn, text = 'Загрузка...') {
+      showLoading(text);
+      try { await fn(); } catch (e) { showToast(e.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function startContainer(id) {
+      await withLoading(async () => {
+        await apiCall(`/api/containers/${id}/start`, { method: 'POST' });
+        showToast('Контейнер запущен');
+        await loadContainers();
+      }, 'Запуск...');
+    }
+    async function stopContainer(id) {
+      await withLoading(async () => {
+        await apiCall(`/api/containers/${id}/stop`, { method: 'POST' });
+        showToast('Контейнер остановлен');
+        await loadContainers();
+      }, 'Остановка...');
+    }
+    async function restartContainer(id) {
+      await withLoading(async () => {
+        await apiCall(`/api/containers/${id}/restart`, { method: 'POST' });
+        showToast('Контейнер перезапущен');
+        await loadContainers();
+      }, 'Перезапуск...');
+    }
+    async function deleteContainer(id) {
+      if (!confirm('Удалить контейнер?')) return;
+      await withLoading(async () => {
+        await apiCall(`/api/containers/${id}`, { method: 'DELETE' });
+        showToast('Контейнер удалён');
+        await loadContainers();
+      }, 'Удаление...');
+    }
+    async function pruneContainers() {
+      if (!confirm('Удалить все остановленные контейнеры?')) return;
+      await withLoading(async () => {
+        const r = await apiCall('/api/containers/prune', { method: 'POST' });
+        showToast(`Удалено контейнеров: ${r.ContainersDeleted?.length || 0}`);
+        await loadContainers();
+      }, 'Очистка...');
+    }
+
+    async function createContainer(e) {
+      e.preventDefault();
+      const image = document.getElementById('containerImage').value;
+      const name = document.getElementById('containerName').value;
+      const ports = document.getElementById('containerPorts').value;
+      const volumeStr = document.getElementById('containerVolume').value;
+      const networkName = document.getElementById('containerNetwork').value;
+      const options = { Image: image, HostConfig: {} };
+      if (name) options.name = name;
+      if (ports) {
+        const [hostPort, containerPort] = ports.split(':');
+        options.ExposedPorts = { [`${containerPort}/tcp`]: {} };
+        options.HostConfig.PortBindings = { [`${containerPort}/tcp`]: [{ HostPort: hostPort }] };
+      }
+      if (volumeStr) {
+        const parts = volumeStr.split(':');
+        if (parts.length === 2) options.HostConfig.Binds = [`${parts[0]}:${parts[1]}`];
+        else { showToast('Том должен быть в формате имя_тома:путь', 'error'); return; }
+      }
+      if (networkName) options.NetworkingConfig = { EndpointsConfig: { [networkName]: {} } };
+      try {
+        await apiCall('/api/containers', { method: 'POST', body: JSON.stringify(options) });
+        closeModal('createContainerModal');
+        showToast('Контейнер создан');
+        loadContainers();
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function viewContainerInfo(id) {
+      try {
+        const info = await apiCall(`/api/containers/${id}/info`);
+        document.getElementById('infoContent').innerHTML = `
+          <div style="background:#1a1a2e;padding:1rem;border-radius:8px;line-height:1.8;">
+            <p><strong>ID:</strong> ${info.Id?.substring(0, 20)}...</p>
+            <p><strong>Имя:</strong> ${info.Name}</p>
+            <p><strong>Образ:</strong> ${info.Image}</p>
+            <p><strong>Статус:</strong> ${info.State?.Status}</p>
+            <p><strong>Запущен:</strong> ${info.State?.Running ? 'Да' : 'Нет'}</p>
+            <p><strong>Создан:</strong> ${formatDateISO(info.Created)}</p>
+            <p><strong>IP:</strong> ${info.NetworkSettings?.IPAddress || 'Нет'}</p>
+            <p><strong>Порты:</strong> ${JSON.stringify(info.NetworkSettings?.Ports || {}, null, 2)}</p>
+          </div>`;
+        openModal('infoModal');
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    // === STATS ===
+    async function viewContainerStats(id) {
+      currentStatsId = id;
+      openModal('statsModal');
+      await loadStats(id);
+    }
+
+    async function loadStats(id) {
+      const el = document.getElementById('statsContent');
+      el.innerHTML = '<div class="loading">Загрузка...</div>';
+      try {
+        const s = await apiCall(`/api/containers/${id}/stats`);
+        const cpuDelta = s.cpu_stats?.cpu_usage?.total_usage - s.precpu_stats?.cpu_usage?.total_usage;
+        const systemDelta = s.cpu_stats?.system_cpu_usage - s.precpu_stats?.system_cpu_usage;
+        const cpuPercent = systemDelta && cpuDelta ? ((cpuDelta / systemDelta) * (s.cpu_stats?.online_cpus || 1) * 100).toFixed(1) : 0;
+        const memUsage = s.memory_stats?.usage || 0;
+        const memLimit = s.memory_stats?.limit || 1;
+        const memPercent = ((memUsage / memLimit) * 100).toFixed(1);
+        const rx = s.networks?.eth0?.rx_bytes || 0;
+        const tx = s.networks?.eth0?.tx_bytes || 0;
+        el.innerHTML = `
+          <div class="stat-grid">
+            <div class="stat-item"><div class="val">${cpuPercent}%</div><div class="lbl">CPU</div>
+              <div class="progress-bar"><div class="fill ${cpuPercent > 80 ? 'danger' : ''}" style="width:${Math.min(cpuPercent, 100)}%"></div></div>
+            </div>
+            <div class="stat-item"><div class="val">${formatSize(memUsage)} / ${formatSize(memLimit)}</div><div class="lbl">Память (${memPercent}%)</div>
+              <div class="progress-bar"><div class="fill ${memPercent > 80 ? 'danger' : ''}" style="width:${Math.min(memPercent, 100)}%"></div></div>
+            </div>
+            <div class="stat-item"><div class="val">${formatSize(rx)}</div><div class="lbl">Сеть RX (входящие)</div></div>
+            <div class="stat-item"><div class="val">${formatSize(tx)}</div><div class="lbl">Сеть TX (исходящие)</div></div>
+          </div>`;
+      } catch (err) { el.innerHTML = '<div class="error-msg">Ошибка загрузки статистики</div>'; }
+    }
+
+    // === LOGS ===
+    async function viewContainerLogs(id) {
+      currentStreamId = id;
+      if (streamController) stopStream();
+      document.getElementById('logsContent').textContent = 'Загрузка...';
+      document.getElementById('streamBtn').textContent = 'Стримить';
+      openModal('logsModal');
+      try {
+        const result = await apiCall(`/api/containers/${id}/logs?lines=50`);
+        document.getElementById('logsContent').textContent = result.logs || 'Нет логов';
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function toggleStream() {
+      const btn = document.getElementById('streamBtn');
+      if (streamController) { stopStream(); btn.textContent = 'Стримить'; return; }
+      btn.textContent = 'Стоп';
+      streamController = new AbortController();
+      const logsEl = document.getElementById('logsContent');
+      try {
+        const response = await fetch(`/api/containers/${currentStreamId}/logs/stream`, {
+          headers: { 'Authorization': `Bearer ${token}` },
+          signal: streamController.signal
+        });
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const text = decoder.decode(value, { stream: true }).replace(/\u0000/g, '');
+          logsEl.textContent += text;
+          logsEl.scrollTop = logsEl.scrollHeight;
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') showToast('Ошибка стрима', 'error');
+      }
+      btn.textContent = 'Стримить';
+      streamController = null;
+    }
+
+    function stopStream() {
+      if (streamController) { streamController.abort(); streamController = null; }
+      document.getElementById('streamBtn').textContent = 'Стримить';
+    }
+
+    // === IMAGES ===
+    async function loadImages() {
+      const el = document.getElementById('images-content');
+      try {
+        const images = await apiCall('/api/images');
+        if (images.length === 0) { el.innerHTML = '<div class="empty-state">Нет образов</div>'; return; }
+        el.innerHTML = `<table><thead><tr><th>Образ</th><th>Размер</th><th>Создан</th><th>Действия</th></tr></thead><tbody>${
+          images.map(img => `<tr><td>${img.RepoTags?.[0] || img.Id.substring(0, 12)}</td><td>${formatSize(img.Size)}</td><td>${formatDate(img.Created)}</td><td class="actions"><button class="btn btn-danger btn-small" onclick="deleteImage('${img.Id}')">Удалить</button></td></tr>`).join('')
+        }</tbody></table>`;
+      } catch (err) { el.innerHTML = '<div class="error-msg">Ошибка загрузки образов</div>'; }
+    }
+
+    async function createImage(e) {
+      e.preventDefault();
+      const image = document.getElementById('imageName').value;
+      const [name, tag = 'latest'] = image.split(':');
+      const btn = e.target.querySelector('button[type="submit"]');
+      const status = document.getElementById('pullStatus');
+      btn.disabled = true; btn.textContent = 'Скачивание...';
+      status.classList.remove('hidden');
+      status.innerHTML = '<span class="spinner"></span>Скачивание образа...';
+      try {
+        await apiCall('/api/images', { method: 'POST', body: JSON.stringify({ image: name, tag }) });
+        closeModal('createImageModal');
+        showToast('Образ скачан');
+        loadImages();
+      } catch (err) { showToast(err.message, 'error'); }
+      finally { btn.disabled = false; btn.textContent = 'Скачать'; status.classList.add('hidden'); }
+    }
+
+    async function deleteImage(id) {
+      if (!confirm('Удалить образ?')) return;
+      try { await apiCall(`/api/images/${id}`, { method: 'DELETE' }); showToast('Образ удалён'); loadImages(); } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function buildImage(e) {
+      e.preventDefault();
+      const dockerfile = document.getElementById('buildImageDockerfile').value;
+      const tag = document.getElementById('buildImageTag').value;
+      const btn = e.target.querySelector('button[type="submit"]');
+      btn.disabled = true; btn.textContent = 'Сборка...';
+      try {
+        await apiCall('/api/images/build', { method: 'POST', body: JSON.stringify({ dockerfile, tag }) });
+        closeModal('buildImageModal');
+        showToast('Образ собран');
+        loadImages();
+      } catch (err) { showToast(err.message, 'error'); }
+      finally { btn.disabled = false; btn.textContent = 'Собрать'; }
+    }
+
+    async function pruneImages() {
+      if (!confirm('Удалить все неиспользуемые образы?')) return;
+      try { const r = await apiCall('/api/images/prune', { method: 'POST' }); showToast(`Удалено образов: ${r.ImagesDeleted?.length || 0}`); loadImages(); } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    // === VOLUMES ===
+    async function loadVolumes() {
+      const el = document.getElementById('volumes-content');
+      try {
+        const volumes = await apiCall('/api/volumes');
+        if (!volumes || volumes.length === 0) { el.innerHTML = '<div class="empty-state">Нет томов</div>'; return; }
+        el.innerHTML = `<table><thead><tr><th>Имя</th><th>Драйвер</th><th>Действия</th></tr></thead><tbody>${
+          volumes.map(v => `<tr><td>${v.Name}</td><td>${v.Driver}</td><td class="actions"><button class="btn btn-danger btn-small" onclick="deleteVolume('${v.Name}')">Удалить</button></td></tr>`).join('')
+        }</tbody></table>`;
+      } catch (err) { el.innerHTML = '<div class="error-msg">Ошибка загрузки томов</div>'; }
+    }
+
+    async function createVolume(e) {
+      e.preventDefault();
+      const name = document.getElementById('volumeName').value;
+      try { await apiCall('/api/volumes', { method: 'POST', body: JSON.stringify({ Name: name }) }); closeModal('createVolumeModal'); showToast('Том создан'); loadVolumes(); } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function deleteVolume(name) {
+      if (!confirm('Удалить том?')) return;
+      try { await apiCall(`/api/volumes/${name}`, { method: 'DELETE' }); showToast('Том удалён'); loadVolumes(); } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function pruneVolumes() {
+      if (!confirm('Удалить все неиспользуемые тома?')) return;
+      try { const r = await apiCall('/api/volumes/prune', { method: 'POST' }); showToast(`Удалено томов: ${r.VolumesDeleted?.length || 0}`); loadVolumes(); } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    // === NETWORKS ===
+    async function loadNetworks() {
+      const el = document.getElementById('networks-content');
+      try {
+        const networks = await apiCall('/api/networks');
+        if (networks.length === 0) { el.innerHTML = '<div class="empty-state">Нет сетей</div>'; return; }
+        el.innerHTML = `<table><thead><tr><th>Имя</th><th>ID</th><th>Драйвер</th><th>Действия</th></tr></thead><tbody>${
+          networks.filter(n => n.Name !== 'bridge' && n.Name !== 'host' && n.Name !== 'none').map(n => `<tr><td>${n.Name}</td><td>${n.Id.substring(0, 12)}</td><td>${n.Driver}</td><td class="actions"><button class="btn btn-danger btn-small" onclick="deleteNetwork('${n.Id}')">Удалить</button></td></tr>`).join('')
+        }</tbody></table>`;
+      } catch (err) { el.innerHTML = '<div class="error-msg">Ошибка загрузки сетей</div>'; }
+    }
+
+    async function createNetwork(e) {
+      e.preventDefault();
+      const name = document.getElementById('networkName').value;
+      try { await apiCall('/api/networks', { method: 'POST', body: JSON.stringify({ Name: name, Driver: 'bridge' }) }); closeModal('createNetworkModal'); showToast('Сеть создана'); loadNetworks(); } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function deleteNetwork(id) {
+      if (!confirm('Удалить сеть?')) return;
+      try { await apiCall(`/api/networks/${id}`, { method: 'DELETE' }); showToast('Сеть удалена'); loadNetworks(); } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function pruneNetworks() {
+      if (!confirm('Удалить все неиспользуемые сети?')) return;
+      try { const r = await apiCall('/api/networks/prune', { method: 'POST' }); showToast(`Удалено сетей: ${r.NetworksDeleted?.length || 0}`); loadNetworks(); } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    // === TERMINAL ===
+    async function openTerminal(id) {
+      if (!id) { showToast('Нет ID контейнера', 'error'); return; }
+      try {
+        const info = await apiCall(`/api/containers/${id}/info`);
+        if (!info.State?.Running) {
+          showToast('Контейнер должен быть запущен для терминала', 'error');
+          return;
+        }
+      } catch (e) {
+        showToast('Ошибка проверки контейнера: ' + e.message, 'error');
+        return;
+      }
+      openModal('terminalModal');
+      const container = document.getElementById('terminal-container');
+      container.innerHTML = '';
+      if (term) term.dispose();
+      term = new Terminal({ cursorBlink: true, fontSize: 14, theme: { background: '#1a1a2e', foreground: '#eee', cursor: '#00d9ff' } });
+      try { term.open(container); } catch (e) { showToast('Ошибка терминала: ' + e.message, 'error'); return; }
+
+      const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${location.host}/terminal?token=${encodeURIComponent(token)}&id=${encodeURIComponent(id)}`;
+      termWs = new WebSocket(wsUrl);
+      termWs.binaryType = 'arraybuffer';
+
+      termWs.onopen = () => { term.clear(); term.focus(); };
+      termWs.onerror = (e) => { showToast('Ошибка WebSocket', 'error'); };
+      termWs.onmessage = (e) => {
+        if (e.data instanceof ArrayBuffer) {
+          term.write(new Uint8Array(e.data));
+        } else {
+          term.write(e.data);
+        }
+      };
+      termWs.onclose = (e) => {
+        term.write(`\r\n=== Соединение закрыто (${e.code}) ===\r\n`);
+        if (e.code !== 1000) showToast('Терминал: ' + (e.reason || 'ошибка соединения'), 'error');
+      };
+      term.onData(data => {
+        if (termWs && termWs.readyState === WebSocket.OPEN) {
+          termWs.send(data);
+        }
+      });
+    }
+
+    function closeTerminal() {
+      if (termWs) { termWs.close(); termWs = null; }
+      if (term) { term.dispose(); term = null; }
+    }
+
+    // Init
+    if (token && currentUser) showApp(); else showAuth();
+  </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "docker-manager",
+  "version": "1.0.0",
+  "description": "Web interface for managing Docker images, containers, volumes and networks",
+  "main": "src/server/index.js",
+  "scripts": {
+    "start": "node src/server/index.js",
+    "dev": "node --watch src/server/index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dockerode": "^4.0.2",
+    "express": "^4.18.2",
+    "tar-fs": "^3.1.2",
+    "ws": "^8.20.1"
+  }
+}
